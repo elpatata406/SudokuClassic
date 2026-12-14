@@ -28,6 +28,13 @@ enum SudokuSolver {
         search.run()
         return search.firstSolution ?? empty
     }
+
+    /// Número de bifurcaciones/conjeturas necesarias para encontrar la solución con MRV.
+    static func guessCount(of grid: [Int]) -> Int {
+        guard var search = Backtracker(grid: grid, limit: 1, randomize: false) else { return 0 }
+        search.run()
+        return search.guesses
+    }
 }
 
 // MARK: - Implementación
@@ -35,6 +42,7 @@ enum SudokuSolver {
 private struct Backtracker {
     private(set) var solutions = 0
     private(set) var firstSolution: [Int]?
+    private(set) var guesses = 0
 
     private var cells = [Int](repeating: 0, count: 81)
     private var rowMask = [Int](repeating: 0, count: 9)
@@ -117,6 +125,9 @@ private struct Backtracker {
             mask &= mask - 1
         }
         if randomize { digits.shuffle() }
+        if digits.count > 1 {
+            guesses += digits.count - 1
+        }
 
         for digit in digits {
             place(bestIndex, digit)

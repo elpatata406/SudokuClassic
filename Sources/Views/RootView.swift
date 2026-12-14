@@ -9,9 +9,11 @@ struct RootView: View {
 
             if game.isInGame {
                 GameView()
+                    .zIndex(1)
                     .transition(.move(edge: .trailing))
             } else {
                 HomeView()
+                    .zIndex(0)
                     .transition(.move(edge: .leading))
             }
         }

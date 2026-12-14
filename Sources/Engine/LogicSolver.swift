@@ -6,8 +6,12 @@ enum Technique: Int, Comparable {
     case hiddenSingle         // único lugar posible de un número en fila/columna/bloque
     case lockedCandidates     // pares/tríos apuntando y reducción bloque-línea
     case nakedPair            // dos casillas con los mismos 2 candidatos
-    case xWing                // patrón rectangular de un candidato
-    case guessing             // las técnicas anteriores no bastan
+    case hiddenPair           // dos números limitados a las mismas 2 casillas
+    case nakedTriple          // tres casillas que reparten exactamente 3 candidatos
+    case xWing                // patrón rectangular 2x2 de un candidato
+    case xyWing               // pivote bivalor + dos alas que eliminan Z común
+    case swordfish            // patrón 3x3 de un candidato
+    case guessing             // requiere cadenas avanzadas o bifurcación
 
     static func < (lhs: Technique, rhs: Technique) -> Bool {
         lhs.rawValue < rhs.rawValue
@@ -38,7 +42,11 @@ struct LogicSolver {
             if solver.applyHiddenSingles() { hardest = max(hardest, .hiddenSingle); continue }
             if solver.applyLockedCandidates() { hardest = max(hardest, .lockedCandidates); continue }
             if solver.applyNakedPairs() { hardest = max(hardest, .nakedPair); continue }
+            if solver.applyHiddenPairs() { hardest = max(hardest, .hiddenPair); continue }
+            if solver.applyNakedTriples() { hardest = max(hardest, .nakedTriple); continue }
             if solver.applyXWing() { hardest = max(hardest, .xWing); continue }
+            if solver.applyXYWing() { hardest = max(hardest, .xyWing); continue }
+            if solver.applySwordfish() { hardest = max(hardest, .swordfish); continue }
             return .guessing
         }
         return hardest
@@ -222,6 +230,186 @@ struct LogicSolver {
                             if candidates[index] & bit != 0 {
                                 candidates[index] &= ~bit
                                 progress = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applyHiddenPairs() -> Bool {
+        var progress = false
+        for unit in SudokuGeometry.units {
+            var spotsByDigit = [(digit: Int, pair: [Int])]()
+            for digit in 1...9 {
+                let bit = 1 << digit
+                var spots = [Int]()
+                for i in unit where values[i] == 0 && (candidates[i] & bit != 0) {
+                    spots.append(i)
+                }
+                if spots.count == 2 {
+                    spotsByDigit.append((digit, spots))
+                }
+            }
+            guard spotsByDigit.count >= 2 else { continue }
+            for a in 0..<(spotsByDigit.count - 1) {
+                for b in (a + 1)..<spotsByDigit.count {
+                    guard spotsByDigit[a].pair == spotsByDigit[b].pair else { continue }
+                    let keep = (1 << spotsByDigit[a].digit) | (1 << spotsByDigit[b].digit)
+                    for idx in spotsByDigit[a].pair {
+                        if (candidates[idx] & ~keep) != 0 {
+                            candidates[idx] &= keep
+                            progress = true
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applyNakedTriples() -> Bool {
+        var progress = false
+        for unit in SudokuGeometry.units {
+            let empties = unit.filter { values[$0] == 0 && candidates[$0] != 0 }
+            guard empties.count >= 4 else { continue }
+
+            for i in 0..<(empties.count - 2) {
+                let c1 = empties[i]
+                guard candidates[c1].nonzeroBitCount <= 3 else { continue }
+                for j in (i + 1)..<(empties.count - 1) {
+                    let c2 = empties[j]
+                    guard candidates[c2].nonzeroBitCount <= 3 else { continue }
+                    let u12 = candidates[c1] | candidates[c2]
+                    guard u12.nonzeroBitCount <= 3 else { continue }
+                    for k in (j + 1)..<empties.count {
+                        let c3 = empties[k]
+                        guard candidates[c3].nonzeroBitCount <= 3 else { continue }
+                        let union = u12 | candidates[c3]
+                        guard union.nonzeroBitCount == 3 else { continue }
+
+                        for other in empties {
+                            if other == c1 || other == c2 || other == c3 { continue }
+                            if (candidates[other] & union) != 0 {
+                                candidates[other] &= ~union
+                                progress = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applyXYWing() -> Bool {
+        var progress = false
+        for p in 0..<81 where values[p] == 0 && candidates[p].nonzeroBitCount == 2 {
+            let pMask = candidates[p]
+            let x = pMask.trailingZeroBitCount
+            let y = (pMask & ~(1 << x)).trailingZeroBitCount
+            let bitX = 1 << x
+            let bitY = 1 << y
+
+            var wingsX = [Int]()
+            var wingsY = [Int]()
+
+            for peer in SudokuGeometry.peers[p] where values[peer] == 0 && candidates[peer].nonzeroBitCount == 2 {
+                let mask = candidates[peer]
+                let shared = mask & pMask
+                if shared == bitX {
+                    wingsX.append(peer)
+                } else if shared == bitY {
+                    wingsY.append(peer)
+                }
+            }
+
+            for wx in wingsX {
+                let zBit = candidates[wx] & ~bitX
+                for wy in wingsY where wx != wy {
+                    guard (candidates[wy] & ~bitY) == zBit else { continue }
+                    for target in SudokuGeometry.peers[wx] where target != p && values[target] == 0 {
+                        guard SudokuGeometry.peerSets[wy].contains(target) else { continue }
+                        if (candidates[target] & zBit) != 0 {
+                            candidates[target] &= ~zBit
+                            progress = true
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applySwordfish() -> Bool {
+        var progress = false
+        let units = SudokuGeometry.units
+
+        for digit in 1...9 {
+            let bit = 1 << digit
+
+            // Por filas
+            var rowCandidates = [(row: Int, cols: Set<Int>)]()
+            for r in 0..<9 {
+                let cols = Set(units[r].filter { candidates[$0] & bit != 0 }.map { SudokuGeometry.col($0) })
+                if (2...3).contains(cols.count) {
+                    rowCandidates.append((r, cols))
+                }
+            }
+            if rowCandidates.count >= 3 {
+                for a in 0..<(rowCandidates.count - 2) {
+                    for b in (a + 1)..<(rowCandidates.count - 1) {
+                        for c in (b + 1)..<rowCandidates.count {
+                            let unionCols = rowCandidates[a].cols
+                                .union(rowCandidates[b].cols)
+                                .union(rowCandidates[c].cols)
+                            guard unionCols.count == 3 else { continue }
+                            let r1 = rowCandidates[a].row
+                            let r2 = rowCandidates[b].row
+                            let r3 = rowCandidates[c].row
+                            for col in unionCols {
+                                for r in 0..<9 where r != r1 && r != r2 && r != r3 {
+                                    let idx = r * 9 + col
+                                    if (candidates[idx] & bit) != 0 {
+                                        candidates[idx] &= ~bit
+                                        progress = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Por columnas
+            var colCandidates = [(col: Int, rows: Set<Int>)]()
+            for c in 0..<9 {
+                let rows = Set(units[9 + c].filter { candidates[$0] & bit != 0 }.map { SudokuGeometry.row($0) })
+                if (2...3).contains(rows.count) {
+                    colCandidates.append((c, rows))
+                }
+            }
+            if colCandidates.count >= 3 {
+                for a in 0..<(colCandidates.count - 2) {
+                    for b in (a + 1)..<(colCandidates.count - 1) {
+                        for c in (b + 1)..<colCandidates.count {
+                            let unionRows = colCandidates[a].rows
+                                .union(colCandidates[b].rows)
+                                .union(colCandidates[c].rows)
+                            guard unionRows.count == 3 else { continue }
+                            let c1 = colCandidates[a].col
+                            let c2 = colCandidates[b].col
+                            let c3 = colCandidates[c].col
+                            for row in unionRows {
+                                for col in 0..<9 where col != c1 && col != c2 && col != c3 {
+                                    let idx = row * 9 + col
+                                    if (candidates[idx] & bit) != 0 {
+                                        candidates[idx] &= ~bit
+                                        progress = true
+                                    }
+                                }
                             }
                         }
                     }

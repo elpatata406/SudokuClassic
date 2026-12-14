@@ -3,7 +3,6 @@ import SwiftUI
 struct GameView: View {
     @EnvironmentObject private var game: GameViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var confirmExit = false
 
     var body: some View {
         ZStack {
@@ -23,24 +22,22 @@ struct GameView: View {
                     .transition(.opacity)
             }
 
-            if game.isFinished {
+            if game.isFinished && !game.showingCompletionAd {
                 ResultOverlay()
                     .transition(.opacity)
             }
+
+            if game.showingCompletionAd {
+                CompletionAdOverlay(message: game.completionAdMessage) {
+                    game.dismissCompletionAd()
+                }
+                .transition(.opacity)
+            }
         }
         .animation(.easeInOut(duration: 0.25), value: game.state)
+        .animation(.easeInOut(duration: 0.25), value: game.showingCompletionAd)
         .onChange(of: scenePhase) { phase in
-            if phase != .active { game.pause() }
-        }
-        .confirmationDialog(
-            "¿Salir de la partida?",
-            isPresented: $confirmExit,
-            titleVisibility: .visible
-        ) {
-            Button("Salir al menú", role: .destructive) { game.exitToMenu() }
-            Button("Seguir jugando", role: .cancel) {}
-        } message: {
-            Text("Perderás el progreso de esta partida.")
+            if phase != .active { game.handleSceneInactive() }
         }
     }
 
@@ -67,12 +64,7 @@ struct GameView: View {
     }
 
     private func requestExit() {
-        switch game.state {
-        case .playing, .paused:
-            confirmExit = true
-        default:
-            game.exitToMenu()
-        }
+        game.exitToMenu()
     }
 
     // MARK: Fallos y tiempo

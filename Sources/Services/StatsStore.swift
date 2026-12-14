@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 struct DifficultyStats: Codable, Equatable {
@@ -22,9 +23,11 @@ final class StatsStore: ObservableObject {
     private init() {
         let count = Difficulty.allCases.count
         if let data = UserDefaults.standard.data(forKey: StatsStore.storageKey),
-           let decoded = try? JSONDecoder().decode([DifficultyStats].self, from: data),
-           decoded.count == count {
-            all = decoded
+           var decoded = try? JSONDecoder().decode([DifficultyStats].self, from: data) {
+            if decoded.count < count {
+                decoded.append(contentsOf: repeatElement(DifficultyStats(), count: count - decoded.count))
+            }
+            all = Array(decoded.prefix(count))
         } else {
             all = [DifficultyStats](repeating: DifficultyStats(), count: count)
         }

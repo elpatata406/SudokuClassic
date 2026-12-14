@@ -12,15 +12,17 @@ struct BoardView: View {
             ZStack(alignment: .topLeading) {
                 Theme.boardBackground
 
-                VStack(spacing: 0) {
-                    ForEach(0..<9, id: \.self) { row in
-                        HStack(spacing: 0) {
-                            ForEach(0..<9, id: \.self) { col in
-                                let index = row * 9 + col
-                                cellView(index: index, size: cellSize, candidates: candidates)
-                                    .frame(width: cellSize, height: cellSize)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { game.selectCell(index) }
+                if game.cells.count == 81 {
+                    VStack(spacing: 0) {
+                        ForEach(0..<9, id: \.self) { row in
+                            HStack(spacing: 0) {
+                                ForEach(0..<9, id: \.self) { col in
+                                    let index = row * 9 + col
+                                    cellView(index: index, size: cellSize, candidates: candidates)
+                                        .frame(width: cellSize, height: cellSize)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { game.selectCell(index) }
+                                }
                             }
                         }
                     }
@@ -47,20 +49,23 @@ struct BoardView: View {
         .aspectRatio(1, contentMode: .fit)
     }
 
+    @ViewBuilder
     private func cellView(index: Int, size: CGFloat, candidates: Set<Int>) -> some View {
-        let cell = game.cells[index]
-        let isSameDigit = game.activeDigit != nil && cell.value == game.activeDigit
-        return CellView(
-            index: index,
-            cell: cell,
-            size: size,
-            isSelected: game.selectedIndex == index,
-            isRelated: game.isRelated(index),
-            isSameDigit: isSameDigit,
-            isCandidate: candidates.contains(index),
-            isWrong: game.isWrong(index),
-            activeDigit: game.activeDigit
-        )
+        if game.cells.indices.contains(index) {
+            let cell = game.cells[index]
+            let isSameDigit = game.activeDigit != nil && cell.value == game.activeDigit
+            CellView(
+                index: index,
+                cell: cell,
+                size: size,
+                isSelected: game.selectedIndex == index,
+                isRelated: game.isRelated(index),
+                isSameDigit: isSameDigit,
+                isCandidate: candidates.contains(index),
+                isWrong: game.isWrong(index),
+                activeDigit: game.activeDigit
+            )
+        }
     }
 }
 

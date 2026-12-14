@@ -1,7 +1,7 @@
 import Foundation
 
 /// Una casilla del tablero.
-struct SudokuCell: Equatable {
+struct SudokuCell: Equatable, Codable {
     /// 0 = vacía, 1...9 = número colocado.
     var value: Int = 0
     /// Anotaciones (lápiz) como máscara de bits: el bit `d` indica que el número `d` está anotado.

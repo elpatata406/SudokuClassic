@@ -16,6 +16,8 @@ enum SudokuGeometry {
         }
     }
 
+    static let peerSets: [Set<Int>] = peers.map { Set($0) }
+
     /// 27 unidades de 9 casillas: [0...8] filas, [9...17] columnas, [18...26] bloques 3x3.
     static let units: [[Int]] = {
         var result = [[Int]]()

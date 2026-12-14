@@ -108,6 +108,10 @@ struct ResultOverlay: View {
                         .foregroundColor(.secondary)
                 }
 
+                if isWin && game.difficulty == .impossible {
+                    SecretCodeRewardBanner()
+                }
+
                 VStack(spacing: 10) {
                     PrimaryButton(title: "Nueva partida", systemName: "arrow.clockwise") {
                         game.newGame()
@@ -137,6 +141,41 @@ struct ResultOverlay: View {
                 appeared = true
             }
         }
+    }
+}
+
+private struct SecretCodeRewardBanner: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 13, weight: .bold))
+                Text("NIVEL SECRETO DESBLOQUEABLE")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .tracking(0.6)
+            }
+            .foregroundColor(Difficulty.impossible.tint)
+
+            Text("Código: \(SecretLevelStore.requiredCode)")
+                .font(.system(size: 22, weight: .heavy, design: .monospaced))
+                .foregroundColor(.primary)
+
+            Text("Introdúcelo en el menú principal para desbloquear Mega Imposible.")
+                .font(.system(size: 12, design: .rounded))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Difficulty.impossible.tint.opacity(0.10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Difficulty.impossible.tint.opacity(0.35), lineWidth: 1.2)
+                )
+        )
     }
 }
 

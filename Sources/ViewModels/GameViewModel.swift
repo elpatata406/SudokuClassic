@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum LossReason: Equatable {
     case mistakes
@@ -23,6 +24,14 @@ struct GameSummary {
 
 final class GameViewModel: ObservableObject {
     static let maxMistakes = 3
+    private static let maxPersistedHistory = 80
+    private static let adMessages = [
+        "Te quiero mucho sofía",
+        "Espero que te gusten estos anuncios",
+        "Eres mi mundo entero",
+        "Muy bien mivida",
+        "Pensaste que era una frase bonita, pero era yo, Dio"
+    ]
 
     // MARK: Configuración de la partida
     @Published private(set) var difficulty: Difficulty = .medium
@@ -40,12 +49,21 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var mistakes = 0
     @Published private(set) var elapsed = 0
     @Published private(set) var summary: GameSummary?
+    @Published private(set) var savedGamePreview: SavedGame?
+    @Published private(set) var showingCompletionAd = false
+    @Published private(set) var completionAdMessage = ""
     @Published private var history: [[SudokuCell]] = []
 
     private var solution: [Int] = []
     private var initialCells: [SudokuCell] = []
     private var timer: Timer?
     private var generationTask: Task<Void, Never>?
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
+    init() {
+        restoreSavedGameIfAvailable()
+        observeAppLifecycle()
+    }
 
     // MARK: - Propiedades derivadas
 
@@ -95,18 +113,29 @@ final class GameViewModel: ObservableObject {
         self.mode = mode
         self.limitMistakes = limitMistakes
         self.showTimer = showTimer
+        showingCompletionAd = false
         isInGame = true
         beginGeneration()
     }
 
+    func resumeSavedGame() {
+        guard let saved = GameStorage.load() ?? savedGamePreview, saved.isValid else { return }
+        applySavedGame(saved, autoEnterGame: true)
+    }
+
+    func discardSavedGame() {
+        clearSavedGame()
+    }
+
     /// Nueva partida con la misma configuración.
     func newGame() {
+        showingCompletionAd = false
         beginGeneration()
     }
 
     /// Reinicia el MISMO tablero desde cero.
     func restartPuzzle() {
-        guard !initialCells.isEmpty else { return }
+        guard initialCells.count == 81 else { return }
         cells = initialCells
         history = []
         mistakes = 0
@@ -115,19 +144,25 @@ final class GameViewModel: ObservableObject {
         selectedIndex = nil
         activeDigit = nil
         summary = nil
+        showingCompletionAd = false
         state = .playing
         startTimer()
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     func exitToMenu() {
+        let shouldPersist = (state == .playing || state == .paused) && cells.count == 81
         stopTimer()
         generationTask?.cancel()
+        generationTask = nil
+        if shouldPersist {
+            persistCurrentGame(autoResumeOnLaunch: false)
+        }
         state = .idle
-        cells = []
-        history = []
         selectedIndex = nil
         activeDigit = nil
         summary = nil
+        showingCompletionAd = false
         isInGame = false
     }
 
@@ -135,12 +170,29 @@ final class GameViewModel: ObservableObject {
         guard state == .playing else { return }
         state = .paused
         stopTimer()
+        persistCurrentGame(autoResumeOnLaunch: isInGame)
     }
 
     func resume() {
         guard state == .paused else { return }
         state = .playing
         startTimer()
+        persistCurrentGame(autoResumeOnLaunch: true)
+    }
+
+    func handleSceneInactive() {
+        guard isInGame else { return }
+        if state == .playing {
+            state = .paused
+            stopTimer()
+        }
+        if state == .paused {
+            persistCurrentGame(autoResumeOnLaunch: true)
+        }
+    }
+
+    func dismissCompletionAd() {
+        showingCompletionAd = false
     }
 
     // MARK: - Interacción
@@ -188,6 +240,7 @@ final class GameViewModel: ObservableObject {
         guard state == .playing else { return }
         notesMode.toggle()
         Haptics.impact(.light)
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     func eraseSelection() {
@@ -197,12 +250,14 @@ final class GameViewModel: ObservableObject {
         cells[index].notes = 0
         activeDigit = nil
         Haptics.impact(.light)
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     func undo() {
         guard state == .playing, let previous = history.popLast() else { return }
         cells = previous
         Haptics.impact(.light)
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     // MARK: - Consultas para la interfaz
@@ -266,8 +321,10 @@ final class GameViewModel: ObservableObject {
         selectedIndex = nil
         activeDigit = nil
         summary = nil
+        showingCompletionAd = false
         state = .playing
         startTimer()
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     private func canOverwrite(at index: Int) -> Bool {
@@ -306,18 +363,24 @@ final class GameViewModel: ObservableObject {
             Haptics.notify(.error)
             if limitMistakes && mistakes >= Self.maxMistakes {
                 finishLost(.mistakes)
+            } else {
+                persistCurrentGame(autoResumeOnLaunch: true)
             }
             return
         }
 
         Haptics.impact(.medium)
         checkCompletion()
+        if state == .playing {
+            persistCurrentGame(autoResumeOnLaunch: true)
+        }
     }
 
     private func toggleNote(_ digit: Int, at index: Int) {
         pushHistory()
         cells[index].notes ^= (1 << digit)
         Haptics.impact(.light)
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     private func pushHistory() {
@@ -336,6 +399,7 @@ final class GameViewModel: ObservableObject {
 
     private func finishWon() {
         stopTimer()
+        clearSavedGame()
         state = .won
         selectedIndex = nil
         activeDigit = nil
@@ -346,11 +410,14 @@ final class GameViewModel: ObservableObject {
             isNewRecord: isRecord,
             bestTime: StatsStore.shared.stats(for: difficulty).bestTime
         )
+        completionAdMessage = Self.adMessages.randomElement() ?? Self.adMessages[0]
+        showingCompletionAd = true
         Haptics.notify(.success)
     }
 
     private func finishLost(_ reason: LossReason) {
         stopTimer()
+        clearSavedGame()
         state = .lost(reason)
         selectedIndex = nil
         activeDigit = nil
@@ -385,10 +452,108 @@ final class GameViewModel: ObservableObject {
         elapsed += 1
         if mode == .timed && remainingTime == 0 {
             finishLost(.time)
+        } else {
+            persistCurrentGame(autoResumeOnLaunch: true)
         }
+    }
+
+    // MARK: Persistencia automática
+
+    private func persistCurrentGame(autoResumeOnLaunch: Bool) {
+        guard cells.count == 81, initialCells.count == 81, solution.count == 81 else { return }
+        guard state == .playing || state == .paused else { return }
+
+        let saved = SavedGame(
+            difficultyRaw: difficulty.rawValue,
+            modeRaw: mode.rawValue,
+            limitMistakes: limitMistakes,
+            showTimer: showTimer,
+            cells: cells,
+            initialCells: initialCells,
+            solution: solution,
+            history: Array(history.suffix(Self.maxPersistedHistory)),
+            mistakes: mistakes,
+            elapsed: elapsed,
+            notesMode: notesMode,
+            selectedIndex: selectedIndex,
+            activeDigit: activeDigit,
+            shouldAutoResumeOnLaunch: autoResumeOnLaunch,
+            updatedAt: Date()
+        )
+        savedGamePreview = saved
+        GameStorage.save(saved)
+    }
+
+    private func clearSavedGame() {
+        savedGamePreview = nil
+        GameStorage.clear()
+    }
+
+    private func restoreSavedGameIfAvailable() {
+        guard let saved = GameStorage.load() else { return }
+        savedGamePreview = saved
+        if saved.shouldAutoResumeOnLaunch {
+            applySavedGame(saved, autoEnterGame: true)
+        }
+    }
+
+    private func applySavedGame(_ saved: SavedGame, autoEnterGame: Bool) {
+        stopTimer()
+        generationTask?.cancel()
+        generationTask = nil
+
+        difficulty = saved.difficulty
+        mode = saved.mode
+        limitMistakes = saved.limitMistakes
+        showTimer = saved.showTimer
+        cells = saved.cells
+        initialCells = saved.initialCells
+        solution = saved.solution
+        history = saved.history
+        mistakes = saved.mistakes
+        elapsed = saved.elapsed
+        notesMode = saved.notesMode
+        selectedIndex = saved.selectedIndex
+        activeDigit = saved.activeDigit
+        summary = nil
+        showingCompletionAd = false
+
+        if autoEnterGame {
+            isInGame = true
+            state = .playing
+            startTimer()
+            persistCurrentGame(autoResumeOnLaunch: true)
+        }
+    }
+
+    private func observeAppLifecycle() {
+        let center = NotificationCenter.default
+        let resign = center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleAppTerminationOrBackground()
+        }
+        let terminate = center.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleAppTerminationOrBackground()
+        }
+        lifecycleObservers = [resign, terminate]
+    }
+
+    private func handleAppTerminationOrBackground() {
+        guard isInGame, state == .playing || state == .paused else { return }
+        persistCurrentGame(autoResumeOnLaunch: true)
     }
 
     deinit {
         timer?.invalidate()
+        for observer in lifecycleObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 }

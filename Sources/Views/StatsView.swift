@@ -2,13 +2,18 @@ import SwiftUI
 
 struct StatsView: View {
     @ObservedObject private var store = StatsStore.shared
+    @ObservedObject private var secretStore = SecretLevelStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var confirmReset = false
+
+    private var visibleDifficulties: [Difficulty] {
+        secretStore.isUnlocked ? Difficulty.allCases : Difficulty.publicCases
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(Difficulty.allCases) { item in
+                ForEach(visibleDifficulties) { item in
                     Section {
                         let entry = store.stats(for: item)
                         row("Ganadas / jugadas", "\(entry.won) / \(entry.played)")
