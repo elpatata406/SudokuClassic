@@ -1,0 +1,71 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar y empaquetar .ipa
+    runs-on: macos-15          # también valen macos-26 / macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Versiones de herramientas
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar el proyecto Xcode desde project.yml
+        run: xcodegen generate
+
+      - name: Compilar sin firma (Release, iphoneos)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SudokuClassic.xcodeproj \
+            -scheme SudokuClassic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build 2>&1 | tee build.log
+
+      - name: Empaquetar el .ipa
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then echo "No se encontró el .app"; exit 1; fi
+          echo "Empaquetando: $APP_PATH"
+          rm -rf Payload SudokuClassic.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry SudokuClassic.ipa Payload
+          ls -lh SudokuClassic.ipa
+
+      - name: Subir el .ipa como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: SudokuClassic-ipa
+          path: SudokuClassic.ipa
+          if-no-files-found: error
+
+      - name: Subir el log si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
