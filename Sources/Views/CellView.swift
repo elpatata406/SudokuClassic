@@ -10,7 +10,13 @@ struct CellView: View {
     let isSameDigit: Bool      // contiene el número activo
     let isCandidate: Bool      // casilla vacía donde el número activo es legal (ayuda)
     let isWrong: Bool
+    let isDropTarget: Bool     // casilla resaltada al arrastrar un número encima
     let activeDigit: Int?
+
+    private var isAlternatingBox: Bool {
+        let box = SudokuGeometry.box(index)
+        return ((box / 3) + (box % 3)) % 2 == 1
+    }
 
     var body: some View {
         ZStack {
@@ -18,11 +24,17 @@ struct CellView: View {
                 .fill(backgroundColor)
                 .animation(.easeOut(duration: 0.12), value: backgroundColor)
 
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(Theme.accent, lineWidth: 2.2)
+                    .padding(2)
+            }
+
             if cell.value != 0 {
                 Text("\(cell.value)")
-                    .font(.system(size: size * 0.58, weight: cell.isGiven ? .bold : .semibold, design: .rounded))
+                    .font(.system(size: size * 0.57, weight: cell.isGiven ? .bold : .semibold, design: .rounded))
                     .foregroundColor(textColor)
-                    .transition(.scale(scale: 0.3).combined(with: .opacity))
+                    .transition(.scale(scale: 0.35).combined(with: .opacity))
             } else if cell.notes != 0 {
                 notesGrid
             }
@@ -36,17 +48,18 @@ struct CellView: View {
 
     private var backgroundColor: Color {
         if isSelected { return isWrong ? Theme.danger : Theme.accent }
+        if isDropTarget { return Theme.accent.opacity(0.24) }
         if isWrong { return Theme.danger.opacity(0.18) }
-        if isSameDigit { return Theme.accent.opacity(0.34) }
-        if isCandidate { return Theme.hintGreen.opacity(0.30) }
-        if isRelated { return Theme.accent.opacity(0.12) }
-        return Color.clear
+        if isSameDigit { return Theme.accent.opacity(0.22) }
+        if isCandidate { return Theme.hintGreen.opacity(0.26) }
+        if isRelated { return Theme.accent.opacity(0.08) }
+        return isAlternatingBox ? Theme.subgridTint : Color.clear
     }
 
     private var textColor: Color {
         if isSelected { return Color.white }
         if isWrong { return Theme.danger }
-        if cell.isGiven { return Color.primary }
+        if cell.isGiven { return Theme.givenInk }
         return Theme.accent
     }
 

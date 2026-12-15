@@ -131,6 +131,10 @@ struct ResultOverlay: View {
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(Theme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Theme.cardBorder, lineWidth: 1)
+                    )
             )
             .padding(.horizontal, 24)
             .scaleEffect(appeared ? 1 : 0.85)

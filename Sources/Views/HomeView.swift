@@ -48,12 +48,14 @@ struct HomeView: View {
     // MARK: Cabecera
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 12) {
+            MiniGridEmblem()
+
+            VStack(alignment: .leading, spacing: 3) {
                 Text("Sudoku")
-                    .font(.system(size: 44, weight: .heavy, design: .rounded))
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
                 Text("Clásico · Infinito · Sin conexión")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundColor(.secondary)
             }
             Spacer()
@@ -65,7 +67,11 @@ struct HomeView: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(Theme.accent)
                     .frame(width: 46, height: 46)
-                    .background(Circle().fill(Theme.card))
+                    .background(
+                        Circle()
+                            .fill(Theme.card)
+                            .overlay(Circle().stroke(Theme.cardBorder, lineWidth: 1))
+                    )
             }
             .buttonStyle(PressableButtonStyle())
         }
@@ -83,38 +89,50 @@ struct HomeView: View {
     private func resumeSection(saved: SavedGame) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Partida guardada")
-            HStack(spacing: 14) {
-                Circle()
-                    .fill(saved.difficulty.tint)
-                    .frame(width: 12, height: 12)
+            VStack(spacing: 10) {
+                HStack(spacing: 14) {
+                    Circle()
+                        .fill(saved.difficulty.tint)
+                        .frame(width: 12, height: 12)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(saved.difficulty.title)
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                    let timeText = saved.mode == .timed ? saved.remainingTime.clock : saved.elapsed.clock
-                    Text("\(saved.mode.title) · \(timeText) · \(saved.filledCount)/81")
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary)
-                        .monospacedDigit()
-                }
-
-                Spacer(minLength: 8)
-
-                Button {
-                    Haptics.impact(.medium)
-                    game.resumeSavedGame()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.fill")
-                        Text("Reanudar")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(saved.difficulty.title)
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                        let timeText = saved.mode == .timed ? saved.remainingTime.clock : saved.elapsed.clock
+                        Text("\(saved.mode.title) · \(timeText) · \(saved.filledCount)/81")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundColor(.secondary)
+                            .monospacedDigit()
                     }
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(Capsule().fill(Theme.accent))
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        Haptics.impact(.medium)
+                        game.resumeSavedGame()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                            Text("Reanudar")
+                        }
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(Theme.accent))
+                    }
+                    .buttonStyle(PressableButtonStyle())
                 }
-                .buttonStyle(PressableButtonStyle())
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.cardBorder)
+                        Capsule()
+                            .fill(saved.difficulty.tint)
+                            .frame(width: geo.size.width * CGFloat(saved.filledCount) / 81.0)
+                    }
+                }
+                .frame(height: 5)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
@@ -123,7 +141,7 @@ struct HomeView: View {
                     .fill(Theme.card)
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Theme.accent.opacity(0.28), lineWidth: 1.5)
+                            .stroke(Theme.accent.opacity(0.32), lineWidth: 1.5)
                     )
             )
         }
@@ -155,6 +173,10 @@ struct HomeView: View {
                         .background(
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
                                 .fill(mode == item ? Theme.accent : Theme.card)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(mode == item ? Color.clear : Theme.cardBorder, lineWidth: 1)
+                                )
                         )
                     }
                     .buttonStyle(PressableButtonStyle())
@@ -232,7 +254,14 @@ struct HomeView: View {
             }
             .tint(Theme.accent)
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Theme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Theme.cardBorder, lineWidth: 1)
+                    )
+            )
         }
     }
 
@@ -306,10 +335,40 @@ private struct DifficultyRow: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(isSelected ? difficulty.tint : Color.clear, lineWidth: 2)
+                    .stroke(isSelected ? difficulty.tint : Theme.cardBorder, lineWidth: isSelected ? 2 : 1)
             )
         }
         .buttonStyle(PressableButtonStyle())
+    }
+}
+
+private struct MiniGridEmblem: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { col in
+                        let isAccent = (row == 1 && col == 2)
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(isAccent ? Theme.accent : Theme.card)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .stroke(isAccent ? Color.clear : Theme.cardBorder, lineWidth: 0.8)
+                            )
+                            .frame(width: 12, height: 12)
+                    }
+                }
+            }
+        }
+        .padding(5)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Theme.subgridTint)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(Theme.cardBorder, lineWidth: 1)
+                )
+        )
     }
 }
 

@@ -236,6 +236,32 @@ final class GameViewModel: ObservableObject {
         activeDigit = (activeDigit == digit) ? nil : digit
     }
 
+    /// Suelta un número arrastrado directamente sobre una casilla concreta.
+    func dropDigit(_ digit: Int, at index: Int) {
+        guard state == .playing, (1...9).contains(digit), cells.indices.contains(index) else { return }
+        selectedIndex = index
+
+        if notesMode {
+            if canEditNotes(at: index) {
+                activeDigit = digit
+                toggleNote(digit, at: index)
+                return
+            }
+        } else if canOverwrite(at: index) {
+            activeDigit = digit
+            placeDigit(digit, at: index)
+            return
+        }
+
+        let current = cells[index].value
+        activeDigit = current != 0 ? current : nil
+    }
+
+    func canDrop(at index: Int) -> Bool {
+        guard state == .playing, cells.indices.contains(index) else { return false }
+        return notesMode ? canEditNotes(at: index) : canOverwrite(at: index)
+    }
+
     func toggleNotesMode() {
         guard state == .playing else { return }
         notesMode.toggle()

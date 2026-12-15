@@ -1,7 +1,16 @@
 import SwiftUI
 
+struct BoardFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
 struct BoardView: View {
     @EnvironmentObject private var game: GameViewModel
+    var dropTargetIndex: Int? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -30,20 +39,28 @@ struct BoardView: View {
 
                 // Líneas finas (casillas) y gruesas (bloques 3x3)
                 GridLines(thick: false)
-                    .stroke(Theme.gridThin, lineWidth: 0.6)
+                    .stroke(Theme.gridThin, lineWidth: 0.7)
                     .allowsHitTesting(false)
                 GridLines(thick: true)
                     .stroke(Theme.gridThick, lineWidth: 2)
                     .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(
+                GeometryReader { boardGeo in
+                    Color.clear.preference(
+                        key: BoardFramePreferenceKey.self,
+                        value: boardGeo.frame(in: .named("GameSpace"))
+                    )
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(Theme.gridThick, lineWidth: 2.5)
                     .allowsHitTesting(false)
             )
-            .shadow(color: Color.black.opacity(0.08), radius: 12, y: 4)
+            .shadow(color: Color.black.opacity(0.08), radius: 14, y: 6)
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .aspectRatio(1, contentMode: .fit)
@@ -54,6 +71,7 @@ struct BoardView: View {
         if game.cells.indices.contains(index) {
             let cell = game.cells[index]
             let isSameDigit = game.activeDigit != nil && cell.value == game.activeDigit
+            let isDropTarget = dropTargetIndex == index && game.canDrop(at: index)
             CellView(
                 index: index,
                 cell: cell,
@@ -63,6 +81,7 @@ struct BoardView: View {
                 isSameDigit: isSameDigit,
                 isCandidate: candidates.contains(index),
                 isWrong: game.isWrong(index),
+                isDropTarget: isDropTarget,
                 activeDigit: game.activeDigit
             )
         }

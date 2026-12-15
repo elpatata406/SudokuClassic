@@ -29,14 +29,17 @@ extension Color {
 }
 
 enum Theme {
-    static let background = Color.adaptive(light: 0xF2F3F8, dark: 0x0B0C10)
-    static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1C23)
-    static let boardBackground = Color.adaptive(light: 0xFFFFFF, dark: 0x15171D)
-    static let accent = Color.adaptive(light: 0x3D5AFE, dark: 0x7B93FF)
-    static let gridThin = Color.adaptive(light: 0xD3D6E0, dark: 0x2E313C)
-    static let gridThick = Color.adaptive(light: 0x2B2F45, dark: 0xB9BFD8)
-    static let hintGreen = Color.adaptive(light: 0x1FAE6B, dark: 0x3DDC97)
-    static let danger = Color.adaptive(light: 0xE5484D, dark: 0xFF6369)
+    static let background = Color.adaptive(light: 0xF5F4EE, dark: 0x0F1117)
+    static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x191C24)
+    static let cardBorder = Color.adaptive(light: 0xE5E2D7, dark: 0x292D3A)
+    static let boardBackground = Color.adaptive(light: 0xFFFFFF, dark: 0x141720)
+    static let subgridTint = Color.adaptive(light: 0xF7F6F1, dark: 0x191D29)
+    static let accent = Color.adaptive(light: 0x2B4AE2, dark: 0x7892FF)
+    static let gridThin = Color.adaptive(light: 0xDDDAD0, dark: 0x2B3040)
+    static let gridThick = Color.adaptive(light: 0x232738, dark: 0xA8B0CE)
+    static let givenInk = Color.adaptive(light: 0x1D202C, dark: 0xECEEF5)
+    static let hintGreen = Color.adaptive(light: 0x1A9E62, dark: 0x3DDC97)
+    static let danger = Color.adaptive(light: 0xD9383E, dark: 0xFF6369)
 }
 
 // MARK: - Estilos de botón
@@ -92,7 +95,13 @@ struct SecondaryButton: View {
             .foregroundColor(Theme.accent)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
-            .background(Capsule().fill(Theme.accent.opacity(0.12)))
+            .background(
+                Capsule()
+                    .fill(Theme.accent.opacity(0.10))
+                    .overlay(
+                        Capsule().stroke(Theme.accent.opacity(0.18), lineWidth: 1)
+                    )
+            )
         }
         .buttonStyle(PressableButtonStyle())
     }

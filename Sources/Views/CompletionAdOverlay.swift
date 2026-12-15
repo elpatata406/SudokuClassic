@@ -1,14 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// Modal estilo "anuncio" que se muestra 3 segundos al completar un Sudoku.
+/// Modal estilo "anuncio" que se muestra 5 segundos al completar un Sudoku.
 /// Reproduce fielmente la estética de papel blanco, corazones en lápiz/cera rosa
 /// y tipografía manuscrita en grafito de la referencia.
 struct CompletionAdOverlay: View {
     let message: String
     let onClose: () -> Void
 
-    @State private var remainingSeconds = 3
+    @State private var remainingSeconds = 5
     @State private var appeared = false
 
     private let countdownTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -93,7 +93,7 @@ struct CompletionAdOverlay: View {
                     .stroke(Color(hex: 0xF2D5DF), lineWidth: 2.5)
 
                 Circle()
-                    .trim(from: 0, to: CGFloat(remainingSeconds) / 3.0)
+                    .trim(from: 0, to: CGFloat(remainingSeconds) / 5.0)
                     .stroke(Self.roseFill, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.3), value: remainingSeconds)
