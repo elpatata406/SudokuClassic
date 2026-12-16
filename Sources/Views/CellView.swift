@@ -10,7 +10,11 @@ struct CellView: View {
     let isSameDigit: Bool      // contiene el número activo
     let isCandidate: Bool      // casilla vacía donde el número activo es legal (ayuda)
     let isWrong: Bool
-    let isDropTarget: Bool     // casilla resaltada al arrastrar un número encima
+    let isDropTarget: Bool     // casilla válida resaltada al arrastrar un número encima
+    let isDropBlocked: Bool    // casilla bloqueada (fija o ya correcta) bajo el arrastre
+    let isDropGuide: Bool      // fila/columna de guía durante el arrastre
+    let previewDigit: Int?     // número arrastrado para previsualización fantasma
+    let previewIsNote: Bool
     let activeDigit: Int?
 
     private var isAlternatingBox: Bool {
@@ -22,15 +26,28 @@ struct CellView: View {
         ZStack {
             Rectangle()
                 .fill(backgroundColor)
-                .animation(.easeOut(duration: 0.12), value: backgroundColor)
+                .animation(.easeOut(duration: 0.10), value: backgroundColor)
 
             if isDropTarget {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .stroke(Theme.accent, lineWidth: 2.2)
+                    .stroke(
+                        Theme.accent,
+                        style: previewIsNote
+                            ? StrokeStyle(lineWidth: 2, dash: [4, 2.5])
+                            : StrokeStyle(lineWidth: 2.4)
+                    )
+                    .padding(2)
+            } else if isDropBlocked {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(Color.secondary.opacity(0.45), lineWidth: 1.5)
                     .padding(2)
             }
 
-            if cell.value != 0 {
+            if isDropTarget, let preview = previewDigit, !previewIsNote, (cell.value == 0 || isWrong) {
+                Text("\(preview)")
+                    .font(.system(size: size * 0.57, weight: .bold, design: .rounded))
+                    .foregroundColor(Theme.accent.opacity(0.45))
+            } else if cell.value != 0 {
                 Text("\(cell.value)")
                     .font(.system(size: size * 0.57, weight: cell.isGiven ? .bold : .semibold, design: .rounded))
                     .foregroundColor(textColor)
@@ -47,11 +64,12 @@ struct CellView: View {
     // MARK: Colores
 
     private var backgroundColor: Color {
-        if isSelected { return isWrong ? Theme.danger : Theme.accent }
         if isDropTarget { return Theme.accent.opacity(0.24) }
+        if isSelected { return isWrong ? Theme.danger : Theme.accent }
         if isWrong { return Theme.danger.opacity(0.18) }
         if isSameDigit { return Theme.accent.opacity(0.22) }
         if isCandidate { return Theme.hintGreen.opacity(0.26) }
+        if isDropGuide { return Theme.accent.opacity(0.10) }
         if isRelated { return Theme.accent.opacity(0.08) }
         return isAlternatingBox ? Theme.subgridTint : Color.clear
     }

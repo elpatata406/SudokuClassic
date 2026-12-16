@@ -11,12 +11,14 @@ struct BoardFramePreferenceKey: PreferenceKey {
 struct BoardView: View {
     @EnvironmentObject private var game: GameViewModel
     var dropTargetIndex: Int? = nil
+    var draggedDigit: Int? = nil
 
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             let cellSize = side / 9
-            let candidates = game.candidateIndices
+            let effectiveDigit = draggedDigit ?? game.activeDigit
+            let candidates = game.candidateIndices(for: effectiveDigit)
 
             ZStack(alignment: .topLeading) {
                 Theme.boardBackground
@@ -70,8 +72,16 @@ struct BoardView: View {
     private func cellView(index: Int, size: CGFloat, candidates: Set<Int>) -> some View {
         if game.cells.indices.contains(index) {
             let cell = game.cells[index]
-            let isSameDigit = game.activeDigit != nil && cell.value == game.activeDigit
-            let isDropTarget = dropTargetIndex == index && game.canDrop(at: index)
+            let effectiveDigit = draggedDigit ?? game.activeDigit
+            let isSameDigit = effectiveDigit != nil && cell.value == effectiveDigit
+            let isHovered = dropTargetIndex == index
+            let canDropHere = isHovered && game.canDrop(at: index)
+            let isDropGuide: Bool = {
+                guard let target = dropTargetIndex, target != index else { return false }
+                return SudokuGeometry.row(index) == SudokuGeometry.row(target)
+                    || SudokuGeometry.col(index) == SudokuGeometry.col(target)
+            }()
+
             CellView(
                 index: index,
                 cell: cell,
@@ -81,8 +91,12 @@ struct BoardView: View {
                 isSameDigit: isSameDigit,
                 isCandidate: candidates.contains(index),
                 isWrong: game.isWrong(index),
-                isDropTarget: isDropTarget,
-                activeDigit: game.activeDigit
+                isDropTarget: canDropHere,
+                isDropBlocked: isHovered && !canDropHere,
+                isDropGuide: isDropGuide,
+                previewDigit: draggedDigit,
+                previewIsNote: game.notesMode,
+                activeDigit: effectiveDigit
             )
         }
     }

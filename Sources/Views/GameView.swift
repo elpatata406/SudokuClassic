@@ -27,9 +27,14 @@ struct GameView: View {
             .padding(.bottom, 10)
 
             if let digit = draggedDigit {
-                DraggedDigitChip(digit: digit, notesMode: game.notesMode)
-                    .position(x: dragLocation.x, y: max(36, dragLocation.y - 44))
-                    .allowsHitTesting(false)
+                let isValidHover = hoveredCellIndex.map { game.canDrop(at: $0) } ?? false
+                DraggedDigitChip(
+                    digit: digit,
+                    notesMode: game.notesMode,
+                    isOverValidCell: isValidHover
+                )
+                .position(x: dragLocation.x, y: max(40, dragLocation.y - 54))
+                .allowsHitTesting(false)
             }
 
             if game.state == .paused {
@@ -56,6 +61,12 @@ struct GameView: View {
         .onChange(of: scenePhase) { phase in
             if phase != .active { game.handleSceneInactive() }
         }
+        .onChange(of: game.state) { newState in
+            if newState != .playing {
+                draggedDigit = nil
+                hoveredCellIndex = nil
+            }
+        }
     }
 
     // MARK: Arrastrar y soltar
@@ -73,7 +84,7 @@ struct GameView: View {
     }
 
     private func handleDragEnded(digit: Int, location: CGPoint) {
-        if let target = cellIndex(at: location) {
+        if let target = cellIndex(at: location), game.canDrop(at: target) {
             game.dropDigit(digit, at: target)
         }
         draggedDigit = nil
@@ -81,11 +92,15 @@ struct GameView: View {
     }
 
     private func cellIndex(at point: CGPoint) -> Int? {
-        guard boardFrame.width > 0, boardFrame.height > 0, boardFrame.contains(point) else {
-            return nil
+        guard boardFrame.width > 0, boardFrame.height > 0 else { return nil }
+        // Desplazamiento ligero hacia arriba para que la yema del dedo no tape la casilla objetivo.
+        var target = CGPoint(x: point.x, y: point.y - 14)
+        if boardFrame.contains(point) && target.y < boardFrame.minY {
+            target.y = boardFrame.minY + 1
         }
-        let col = min(8, max(0, Int((point.x - boardFrame.minX) / (boardFrame.width / 9))))
-        let row = min(8, max(0, Int((point.y - boardFrame.minY) / (boardFrame.height / 9))))
+        guard boardFrame.contains(target) else { return nil }
+        let col = min(8, max(0, Int((target.x - boardFrame.minX) / (boardFrame.width / 9))))
+        let row = min(8, max(0, Int((target.y - boardFrame.minY) / (boardFrame.height / 9))))
         return row * 9 + col
     }
 
@@ -197,7 +212,7 @@ struct GameView: View {
     private var boardArea: some View {
         ZStack {
             if game.cells.count == 81 {
-                BoardView(dropTargetIndex: hoveredCellIndex)
+                BoardView(dropTargetIndex: hoveredCellIndex, draggedDigit: draggedDigit)
                     .opacity(game.state == .paused ? 0 : 1)
             }
             if game.state == .loading {
@@ -270,22 +285,25 @@ private struct CircleIconButton: View {
 private struct DraggedDigitChip: View {
     let digit: Int
     let notesMode: Bool
+    let isOverValidCell: Bool
 
     var body: some View {
         Text("\(digit)")
             .font(.system(size: notesMode ? 22 : 28, weight: .bold, design: .rounded))
             .foregroundColor(.white)
-            .frame(width: 52, height: 52)
+            .frame(width: 54, height: 54)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Theme.accent)
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(Theme.accent.opacity(isOverValidCell ? 1.0 : 0.88))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.white.opacity(notesMode ? 0.85 : 0.25),
-                                    style: notesMode ? StrokeStyle(lineWidth: 2, dash: [4, 3]) : StrokeStyle(lineWidth: 1))
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .stroke(Color.white.opacity(notesMode ? 0.9 : 0.35),
+                                    style: notesMode ? StrokeStyle(lineWidth: 2, dash: [4, 3]) : StrokeStyle(lineWidth: 1.2))
                     )
             )
-            .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 5)
+            .scaleEffect(isOverValidCell ? 1.08 : 0.98)
+            .shadow(color: Theme.accent.opacity(isOverValidCell ? 0.42 : 0.24), radius: 12, y: 6)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isOverValidCell)
     }
 }
 

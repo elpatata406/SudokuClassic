@@ -75,6 +75,12 @@ private struct NumberKey: View {
         .animation(.spring(response: 0.22, dampingFraction: 0.65), value: isPressed)
         .animation(.easeOut(duration: 0.14), value: isBeingDragged)
         .contentShape(Rectangle())
+        .onChange(of: isEnabled) { enabled in
+            if !enabled {
+                isPressed = false
+                isDragging = false
+            }
+        }
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named("GameSpace"))
                 .onChanged { value in
@@ -83,7 +89,7 @@ private struct NumberKey: View {
                     if !isPressed {
                         isPressed = true
                     }
-                    if isDragging || dist >= 10 {
+                    if isDragging || dist >= 8 {
                         if !isDragging {
                             isDragging = true
                             Haptics.impact(.light)

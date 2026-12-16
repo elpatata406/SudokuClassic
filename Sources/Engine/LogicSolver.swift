@@ -8,7 +8,9 @@ enum Technique: Int, Comparable {
     case nakedPair            // dos casillas con los mismos 2 candidatos
     case hiddenPair           // dos números limitados a las mismas 2 casillas
     case nakedTriple          // tres casillas que reparten exactamente 3 candidatos
+    case hiddenTriple         // tres números limitados a las mismas 3 casillas
     case xWing                // patrón rectangular 2x2 de un candidato
+    case skyscraper           // cadena simple de un dígito entre dos filas o columnas
     case xyWing               // pivote bivalor + dos alas que eliminan Z común
     case swordfish            // patrón 3x3 de un candidato
     case guessing             // requiere cadenas avanzadas o bifurcación
@@ -44,7 +46,9 @@ struct LogicSolver {
             if solver.applyNakedPairs() { hardest = max(hardest, .nakedPair); continue }
             if solver.applyHiddenPairs() { hardest = max(hardest, .hiddenPair); continue }
             if solver.applyNakedTriples() { hardest = max(hardest, .nakedTriple); continue }
+            if solver.applyHiddenTriples() { hardest = max(hardest, .hiddenTriple); continue }
             if solver.applyXWing() { hardest = max(hardest, .xWing); continue }
+            if solver.applySkyscraper() { hardest = max(hardest, .skyscraper); continue }
             if solver.applyXYWing() { hardest = max(hardest, .xyWing); continue }
             if solver.applySwordfish() { hardest = max(hardest, .swordfish); continue }
             return .guessing
@@ -294,6 +298,115 @@ struct LogicSolver {
                             if other == c1 || other == c2 || other == c3 { continue }
                             if (candidates[other] & union) != 0 {
                                 candidates[other] &= ~union
+                                progress = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applyHiddenTriples() -> Bool {
+        var progress = false
+        for unit in SudokuGeometry.units {
+            var spotsByDigit = [(digit: Int, spots: Set<Int>)]()
+            for digit in 1...9 {
+                let bit = 1 << digit
+                var spots = Set<Int>()
+                for i in unit where values[i] == 0 && (candidates[i] & bit != 0) {
+                    spots.insert(i)
+                }
+                if (2...3).contains(spots.count) {
+                    spotsByDigit.append((digit, spots))
+                }
+            }
+            guard spotsByDigit.count >= 3 else { continue }
+
+            for a in 0..<(spotsByDigit.count - 2) {
+                for b in (a + 1)..<(spotsByDigit.count - 1) {
+                    let u12 = spotsByDigit[a].spots.union(spotsByDigit[b].spots)
+                    guard u12.count <= 3 else { continue }
+                    for c in (b + 1)..<spotsByDigit.count {
+                        let union = u12.union(spotsByDigit[c].spots)
+                        guard union.count == 3 else { continue }
+                        let keep = (1 << spotsByDigit[a].digit)
+                            | (1 << spotsByDigit[b].digit)
+                            | (1 << spotsByDigit[c].digit)
+                        for idx in union where (candidates[idx] & ~keep) != 0 {
+                            candidates[idx] &= keep
+                            progress = true
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applySkyscraper() -> Bool {
+        var progress = false
+        let units = SudokuGeometry.units
+
+        for digit in 1...9 {
+            let bit = 1 << digit
+
+            // Por filas: dos filas con exactamente 2 candidatos que comparten 1 columna.
+            var rowPairs = [(row: Int, cols: [Int])]()
+            for r in 0..<9 {
+                let cols = units[r].filter { values[$0] == 0 && (candidates[$0] & bit != 0) }.map { SudokuGeometry.col($0) }
+                if cols.count == 2 {
+                    rowPairs.append((r, cols))
+                }
+            }
+            if rowPairs.count >= 2 {
+                for i in 0..<(rowPairs.count - 1) {
+                    for j in (i + 1)..<rowPairs.count {
+                        let r1 = rowPairs[i], r2 = rowPairs[j]
+                        let c1 = Set(r1.cols), c2 = Set(r2.cols)
+                        let shared = c1.intersection(c2)
+                        guard shared.count == 1,
+                              let endCol1 = c1.subtracting(shared).first,
+                              let endCol2 = c2.subtracting(shared).first else { continue }
+
+                        let roof1 = r1.row * 9 + endCol1
+                        let roof2 = r2.row * 9 + endCol2
+                        for target in SudokuGeometry.peers[roof1] where values[target] == 0 {
+                            guard SudokuGeometry.peerSets[roof2].contains(target) else { continue }
+                            if (candidates[target] & bit) != 0 {
+                                candidates[target] &= ~bit
+                                progress = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Por columnas: dos columnas con exactamente 2 candidatos que comparten 1 fila.
+            var colPairs = [(col: Int, rows: [Int])]()
+            for c in 0..<9 {
+                let rows = units[9 + c].filter { values[$0] == 0 && (candidates[$0] & bit != 0) }.map { SudokuGeometry.row($0) }
+                if rows.count == 2 {
+                    colPairs.append((c, rows))
+                }
+            }
+            if colPairs.count >= 2 {
+                for i in 0..<(colPairs.count - 1) {
+                    for j in (i + 1)..<colPairs.count {
+                        let c1 = colPairs[i], c2 = colPairs[j]
+                        let r1 = Set(c1.rows), r2 = Set(c2.rows)
+                        let shared = r1.intersection(r2)
+                        guard shared.count == 1,
+                              let endRow1 = r1.subtracting(shared).first,
+                              let endRow2 = r2.subtracting(shared).first else { continue }
+
+                        let roof1 = endRow1 * 9 + c1.col
+                        let roof2 = endRow2 * 9 + c2.col
+                        for target in SudokuGeometry.peers[roof1] where values[target] == 0 {
+                            guard SudokuGeometry.peerSets[roof2].contains(target) else { continue }
+                            if (candidates[target] & bit) != 0 {
+                                candidates[target] &= ~bit
                                 progress = true
                             }
                         }

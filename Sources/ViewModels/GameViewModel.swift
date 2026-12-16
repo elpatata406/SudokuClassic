@@ -30,7 +30,11 @@ final class GameViewModel: ObservableObject {
         "Espero que te gusten estos anuncios",
         "Eres mi mundo entero",
         "Muy bien mivida",
-        "Pensaste que era una frase bonita, pero era yo, Dio"
+        "Pensaste que era una frase bonita, pero era yo, Dio",
+        "GUAU esta frase tenia un 0,001% de salir (en realidad es mentira, me aburro mucho)",
+        "Cada dia contigo es más bonito que el anterior, te amo mivida",
+        "Ole mi mujer resolviendo sudokus",
+        "Recuerda que le tienes que responder a tu marido de vez en cuando miamor"
     ]
 
     // MARK: Configuración de la partida
@@ -94,9 +98,13 @@ final class GameViewModel: ObservableObject {
 
     /// Casillas vacías donde el número activo es legal (solo en los 4 primeros niveles).
     var candidateIndices: Set<Int> {
+        candidateIndices(for: activeDigit)
+    }
+
+    func candidateIndices(for digit: Int?) -> Set<Int> {
         guard difficulty.showsCandidateHints,
               state == .playing,
-              let digit = activeDigit,
+              let digit = digit,
               cells.count == 81 else { return [] }
 
         var result = Set<Int>()

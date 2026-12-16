@@ -48,11 +48,11 @@ enum Difficulty: Int, CaseIterable, Identifiable {
         case .superEasy: return "Muchas pistas · para entrar en calor"
         case .easy: return "Lógica básica y números ocultos"
         case .medium: return "Bloques, filas y candidatos"
-        case .hard: return "Pocas pistas y pares ocultos"
-        case .superHard: return "Tríos, X-Wing y deducción fina"
-        case .ultraHard: return "XY-Wing, Swordfish y mucha paciencia"
-        case .impossible: return "Solo para maestros del sudoku"
-        case .megaImpossible: return "Nivel secreto · pesadilla de solución única"
+        case .hard: return "Pocas pistas, pares y tríos"
+        case .superHard: return "Tríos ocultos, X-Wing y Skyscraper"
+        case .ultraHard: return "XY-Wing, Swordfish y cadenas duras"
+        case .impossible: return "Solo para expertos del sudoku"
+        case .megaImpossible: return "Nivel mundial · pesadilla de solución única"
         }
     }
 
@@ -82,11 +82,11 @@ enum Difficulty: Int, CaseIterable, Identifiable {
         case .superEasy: return 4 * 60
         case .easy: return 6 * 60
         case .medium: return 9 * 60
-        case .hard: return 13 * 60
-        case .superHard: return 17 * 60
-        case .ultraHard: return 22 * 60
-        case .impossible: return 28 * 60
-        case .megaImpossible: return 35 * 60
+        case .hard: return 15 * 60
+        case .superHard: return 20 * 60
+        case .ultraHard: return 26 * 60
+        case .impossible: return 35 * 60
+        case .megaImpossible: return 45 * 60
         }
     }
 
@@ -98,11 +98,11 @@ enum Difficulty: Int, CaseIterable, Identifiable {
         case .superEasy: return 39...42
         case .easy: return 34...37
         case .medium: return 29...32
-        case .hard: return 25...28
-        case .superHard: return 22...25
-        case .ultraHard: return 19...23
-        case .impossible: return 17...22
-        case .megaImpossible: return 17...20
+        case .hard: return 22...25
+        case .superHard: return 20...23
+        case .ultraHard: return 18...21
+        case .impossible: return 17...20
+        case .megaImpossible: return 17...19
         }
     }
 
@@ -113,8 +113,8 @@ enum Difficulty: Int, CaseIterable, Identifiable {
         case .easy: return .hiddenSingle
         case .medium: return .lockedCandidates
         case .hard: return .nakedPair
-        case .superHard: return .hiddenPair
-        case .ultraHard: return .xWing
+        case .superHard: return .hiddenTriple
+        case .ultraHard: return .xyWing
         case .impossible, .megaImpossible: return .guessing
         }
     }
@@ -124,18 +124,19 @@ enum Difficulty: Int, CaseIterable, Identifiable {
         switch self {
         case .superEasy, .easy: return .hiddenSingle
         case .medium: return .lockedCandidates
-        case .hard: return .hiddenPair
-        case .superHard: return .xWing
-        case .ultraHard: return .swordfish
+        case .hard: return .nakedTriple
+        case .superHard: return .skyscraper
+        case .ultraHard: return .guessing
         case .impossible, .megaImpossible: return .guessing
         }
     }
 
-    /// Bifurcaciones mínimas en el solver MRV para asegurar tableros realmente duros.
-    var minGuesses: Int {
+    /// Callejones sin salida mínimos en el solver MRV para asegurar tableros de nivel experto/mundial.
+    var minBacktracks: Int {
         switch self {
-        case .impossible: return 3
-        case .megaImpossible: return 10
+        case .ultraHard: return 3
+        case .impossible: return 16
+        case .megaImpossible: return 45
         default: return 0
         }
     }
@@ -145,28 +146,29 @@ enum Difficulty: Int, CaseIterable, Identifiable {
     var generationBudget: TimeInterval {
         switch self {
         case .superEasy, .easy: return 2
-        case .medium, .hard: return 3.5
-        case .superHard: return 6
-        case .ultraHard: return 8
-        case .impossible: return 8
-        case .megaImpossible: return 10
+        case .medium: return 3.5
+        case .hard: return 4.5
+        case .superHard: return 6.5
+        case .ultraHard: return 8.5
+        case .impossible: return 9.5
+        case .megaImpossible: return 11.5
         }
     }
 
     /// 0 = cumple todos los requisitos; mayor = más lejos.
-    func distance(clues: Int, technique: Technique, guesses: Int = 0) -> Int {
+    func distance(clues: Int, technique: Technique, backtracks: Int = 0) -> Int {
         var result = 0
         if technique < minTechnique {
-            result += (minTechnique.rawValue - technique.rawValue) * 14
+            result += (minTechnique.rawValue - technique.rawValue) * 16
         }
         if technique > maxTechnique {
-            result += (technique.rawValue - maxTechnique.rawValue) * 14
+            result += (technique.rawValue - maxTechnique.rawValue) * 16
         }
         if clues > clueRange.upperBound {
-            result += (clues - clueRange.upperBound) * 2
+            result += (clues - clueRange.upperBound) * 3
         }
-        if guesses < minGuesses {
-            result += (minGuesses - guesses) * 3
+        if backtracks < minBacktracks {
+            result += (minBacktracks - backtracks) * 2
         }
         return result
     }

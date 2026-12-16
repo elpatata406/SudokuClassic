@@ -38,12 +38,12 @@ struct CompletionAdOverlay: View {
 
             // Mensaje central en grafito con estética manuscrita
             Text(message)
-                .font(handwrittenFont(size: 31))
+                .font(handwrittenFont(size: message.count > 55 ? 25 : 31))
                 .foregroundColor(Self.charcoalInk)
                 .multilineTextAlignment(.center)
                 .lineSpacing(6)
-                .minimumScaleFactor(0.75)
-                .padding(.horizontal, 40)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, 42)
                 .scaleEffect(appeared ? 1 : 0.96)
                 .opacity(appeared ? 1 : 0)
 
