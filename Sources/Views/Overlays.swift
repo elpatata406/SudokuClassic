@@ -57,7 +57,10 @@ struct ResultOverlay: View {
         case .won:
             return game.summary?.isNewRecord == true ? "¡Nuevo récord personal!" : "Gran partida. ¿Vamos a por otra?"
         case .lost(.mistakes):
-            return "Has llegado al límite de \(GameViewModel.maxMistakes) fallos."
+            let limit = game.maxMistakes
+            return limit == 1
+                ? "Has agotado tu única vida (1 fallo)."
+                : "Has llegado al límite de \(limit) fallos."
         case .lost(.time):
             return "El cronómetro llegó a cero antes de terminar."
         default:

@@ -147,9 +147,9 @@ struct GameView: View {
     private var infoBar: some View {
         HStack {
             HStack(spacing: 7) {
-                if game.limitMistakes {
+                if game.isMistakeLimitActive {
                     HStack(spacing: 4) {
-                        ForEach(0..<GameViewModel.maxMistakes, id: \.self) { idx in
+                        ForEach(0..<game.maxMistakes, id: \.self) { idx in
                             Circle()
                                 .fill(idx < game.mistakes ? Theme.danger : Theme.cardBorder)
                                 .frame(width: 8, height: 8)

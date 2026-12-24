@@ -226,18 +226,32 @@ struct HomeView: View {
     // MARK: Opciones
 
     private var optionsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let enforced = difficulty.enforcesMistakeLimit
+        let activeLives = difficulty.maxMistakes
+        let mistakeToggleBinding = Binding<Bool>(
+            get: { enforced ? true : limitMistakes },
+            set: { newValue in
+                if !enforced { limitMistakes = newValue }
+            }
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Opciones")
             VStack(spacing: 0) {
-                Toggle(isOn: $limitMistakes) {
+                Toggle(isOn: mistakeToggleBinding) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Límite de \(GameViewModel.maxMistakes) fallos")
+                        Text(enforced ? "Vidas obligatorias: \(activeLives)" : "Límite de \(activeLives) fallos")
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        Text("La partida termina al llegar al tercer error")
+                        Text(enforced
+                             ? (activeLives == 1
+                                ? "En \(difficulty.title) solo tienes 1 vida (el primer fallo termina la partida)"
+                                : "En \(difficulty.title) tienes exactamente \(activeLives) vidas")
+                             : "La partida termina al llegar al tercer error")
                             .font(.system(size: 12, design: .rounded))
                             .foregroundColor(.secondary)
                     }
                 }
+                .disabled(enforced)
 
                 if mode == .relaxed {
                     Divider().padding(.vertical, 10)
@@ -290,8 +304,8 @@ struct HomeView: View {
         }
         .buttonStyle(PressableButtonStyle())
         .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .padding(.top, 10)
+        .padding(.bottom, 80) // espacio libre para la barra inferior Liquid Glass
     }
 }
 

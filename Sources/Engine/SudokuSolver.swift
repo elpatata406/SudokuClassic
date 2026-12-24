@@ -29,6 +29,37 @@ enum SudokuSolver {
         return search.firstSolution ?? empty
     }
 
+    /// Valida matemáticamente que un tablero resuelto cumpla todas las reglas del Sudoku (1...9 en filas, columnas y bloques).
+    static func isValidSolution(_ grid: [Int]) -> Bool {
+        guard grid.count == 81 else { return false }
+        var rowMask = [Int](repeating: 0, count: 9)
+        var colMask = [Int](repeating: 0, count: 9)
+        var boxMask = [Int](repeating: 0, count: 9)
+
+        for i in 0..<81 {
+            let digit = grid[i]
+            guard (1...9).contains(digit) else { return false }
+            let bit = 1 << digit
+            let r = i / 9
+            let c = i % 9
+            let b = SudokuGeometry.box(i)
+            if (rowMask[r] | colMask[c] | boxMask[b]) & bit != 0 { return false }
+            rowMask[r] |= bit
+            colMask[c] |= bit
+            boxMask[b] |= bit
+        }
+        return true
+    }
+
+    /// Comprueba que el puzzle coincida con su solución en todas las pistas y tenga solución única.
+    static func isValidUniquePuzzle(_ puzzle: [Int], solution: [Int]) -> Bool {
+        guard puzzle.count == 81, isValidSolution(solution) else { return false }
+        for i in 0..<81 where puzzle[i] != 0 {
+            if puzzle[i] != solution[i] { return false }
+        }
+        return countSolutions(of: puzzle, limit: 2) == 1
+    }
+
     /// Métricas de dificultad en búsqueda MRV (bifurcaciones y callejones sin salida).
     static func difficultyMetrics(of grid: [Int]) -> (guesses: Int, backtracks: Int) {
         guard var search = Backtracker(grid: grid, limit: 1, randomize: false) else { return (0, 0) }
@@ -126,23 +157,37 @@ private struct Backtracker {
             return
         }
 
-        // 4) Probar candidatos
-        var digits = [Int]()
-        var mask = bestMask
-        while mask != 0 {
-            digits.append(mask.trailingZeroBitCount)
-            mask &= mask - 1
-        }
-        if randomize { digits.shuffle() }
-        if digits.count > 1 {
-            guesses += digits.count - 1
+        // 4) Probar candidatos (sin reservar arrays en heap en el camino crítico)
+        let candidateCount = bestMask.nonzeroBitCount
+        if candidateCount > 1 {
+            guesses += candidateCount - 1
         }
 
-        for digit in digits {
-            place(bestIndex, digit)
-            search()
-            remove(bestIndex, digit)
-            if solutions >= limit { return }
+        if randomize {
+            var digits = [Int]()
+            digits.reserveCapacity(candidateCount)
+            var mask = bestMask
+            while mask != 0 {
+                digits.append(mask.trailingZeroBitCount)
+                mask &= mask - 1
+            }
+            digits.shuffle()
+            for digit in digits {
+                place(bestIndex, digit)
+                search()
+                remove(bestIndex, digit)
+                if solutions >= limit { return }
+            }
+        } else {
+            var mask = bestMask
+            while mask != 0 {
+                let digit = mask.trailingZeroBitCount
+                mask &= mask - 1
+                place(bestIndex, digit)
+                search()
+                remove(bestIndex, digit)
+                if solutions >= limit { return }
+            }
         }
     }
 }

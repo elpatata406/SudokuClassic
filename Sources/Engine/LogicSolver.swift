@@ -1,6 +1,7 @@
 import Foundation
 
-/// Técnicas "humanas", de menor a mayor dificultad.
+/// Técnicas "humanas", de menor a mayor dificultad (inspiradas en las escalas
+/// clásicas de SudokuWiki, Hodoku y Sukaku Explainer).
 enum Technique: Int, Comparable {
     case nakedSingle = 1      // única opción en una casilla
     case hiddenSingle         // único lugar posible de un número en fila/columna/bloque
@@ -11,17 +12,32 @@ enum Technique: Int, Comparable {
     case hiddenTriple         // tres números limitados a las mismas 3 casillas
     case xWing                // patrón rectangular 2x2 de un candidato
     case skyscraper           // cadena simple de un dígito entre dos filas o columnas
+    case twoStringKite        // cadena fila-columna enlazada dentro de un bloque 3x3
+    case wWing                // dos pares iguales unidos por un enlace fuerte
     case xyWing               // pivote bivalor + dos alas que eliminan Z común
     case swordfish            // patrón 3x3 de un candidato
-    case guessing             // requiere cadenas avanzadas o bifurcación
+    case xyzWing              // pivote trivalor + dos alas bivalor que eliminan Z común
+    case guessing             // requiere cadenas avanzadas (AIC/Nishio) o bifurcación
 
     static func < (lhs: Technique, rhs: Technique) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
 }
 
+/// Evaluación detallada de dificultad lógica de un tablero.
+struct LogicGrade {
+    let hardest: Technique
+    let score: Int
+    let nonSingleSteps: Int
+    let stalledEmpties: Int
+
+    var solvedByLogic: Bool {
+        stalledEmpties == 0 && hardest != .guessing
+    }
+}
+
 /// Resuelve un puzzle como lo haría una persona (aplicando siempre la técnica más sencilla disponible)
-/// y devuelve la técnica más difícil que ha hecho falta. Se usa para CALIFICAR la dificultad real.
+/// y devuelve la técnica más difícil y puntuación lógica acumulada. Se usa para CALIFICAR la dificultad real.
 struct LogicSolver {
     private static let allCandidates = 0x3FE
 
@@ -36,28 +52,140 @@ struct LogicSolver {
 
     /// Devuelve la técnica más difícil necesaria (`.guessing` si no se logra resolver con lógica).
     static func grade(_ grid: [Int]) -> Technique {
+        evaluate(grid).hardest
+    }
+
+    /// Evalúa técnica máxima, puntuación lógica acumulada, pasos no triviales y casillas sin resolver al atascarse.
+    static func evaluate(_ grid: [Int]) -> LogicGrade {
         var solver = LogicSolver(grid: grid)
         var hardest = Technique.nakedSingle
+        var score = 0
+        var nonSingleSteps = 0
 
         while !solver.isSolved {
+            if solver.hasContradiction() {
+                let stalled = solver.emptyCount
+                return LogicGrade(
+                    hardest: .guessing,
+                    score: score + 180 + stalled * 2,
+                    nonSingleSteps: nonSingleSteps,
+                    stalledEmpties: stalled
+                )
+            }
             if solver.applyNakedSingles() { continue }
-            if solver.applyHiddenSingles() { hardest = max(hardest, .hiddenSingle); continue }
-            if solver.applyLockedCandidates() { hardest = max(hardest, .lockedCandidates); continue }
-            if solver.applyNakedPairs() { hardest = max(hardest, .nakedPair); continue }
-            if solver.applyHiddenPairs() { hardest = max(hardest, .hiddenPair); continue }
-            if solver.applyNakedTriples() { hardest = max(hardest, .nakedTriple); continue }
-            if solver.applyHiddenTriples() { hardest = max(hardest, .hiddenTriple); continue }
-            if solver.applyXWing() { hardest = max(hardest, .xWing); continue }
-            if solver.applySkyscraper() { hardest = max(hardest, .skyscraper); continue }
-            if solver.applyXYWing() { hardest = max(hardest, .xyWing); continue }
-            if solver.applySwordfish() { hardest = max(hardest, .swordfish); continue }
-            return .guessing
+            let hiddenPlaced = solver.applyHiddenSingles()
+            if hiddenPlaced > 0 {
+                hardest = max(hardest, .hiddenSingle)
+                score += hiddenPlaced * 3
+                continue
+            }
+            if solver.applyLockedCandidates() {
+                hardest = max(hardest, .lockedCandidates)
+                score += 12
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyNakedPairs() {
+                hardest = max(hardest, .nakedPair)
+                score += 20
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyHiddenPairs() {
+                hardest = max(hardest, .hiddenPair)
+                score += 28
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyNakedTriples() {
+                hardest = max(hardest, .nakedTriple)
+                score += 36
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyHiddenTriples() {
+                hardest = max(hardest, .hiddenTriple)
+                score += 46
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyXWing() {
+                hardest = max(hardest, .xWing)
+                score += 56
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applySkyscraper() {
+                hardest = max(hardest, .skyscraper)
+                score += 64
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyTwoStringKite() {
+                hardest = max(hardest, .twoStringKite)
+                score += 70
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyWWing() {
+                hardest = max(hardest, .wWing)
+                score += 82
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyXYWing() {
+                hardest = max(hardest, .xyWing)
+                score += 90
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applySwordfish() {
+                hardest = max(hardest, .swordfish)
+                score += 105
+                nonSingleSteps += 1
+                continue
+            }
+            if solver.applyXYZWing() {
+                hardest = max(hardest, .xyzWing)
+                score += 120
+                nonSingleSteps += 1
+                continue
+            }
+
+            let stalled = solver.emptyCount
+            return LogicGrade(
+                hardest: .guessing,
+                score: score + 180 + stalled * 2,
+                nonSingleSteps: nonSingleSteps,
+                stalledEmpties: stalled
+            )
         }
-        return hardest
+
+        return LogicGrade(
+            hardest: hardest,
+            score: score,
+            nonSingleSteps: nonSingleSteps,
+            stalledEmpties: 0
+        )
     }
 
     private var isSolved: Bool {
         !values.contains(0)
+    }
+
+    private var emptyCount: Int {
+        var count = 0
+        for i in 0..<81 where values[i] == 0 {
+            count += 1
+        }
+        return count
+    }
+
+    private func hasContradiction() -> Bool {
+        for i in 0..<81 where values[i] == 0 && candidates[i] == 0 {
+            return true
+        }
+        return false
     }
 
     private mutating func place(_ index: Int, _ digit: Int) {
@@ -83,8 +211,8 @@ struct LogicSolver {
         return progress
     }
 
-    private mutating func applyHiddenSingles() -> Bool {
-        var progress = false
+    private mutating func applyHiddenSingles() -> Int {
+        var placed = 0
         for unit in SudokuGeometry.units {
             for digit in 1...9 {
                 let bit = 1 << digit
@@ -93,14 +221,15 @@ struct LogicSolver {
                 for i in unit where candidates[i] & bit != 0 {
                     count += 1
                     position = i
+                    if count > 1 { break }
                 }
-                if count == 1 {
+                if count == 1 && values[position] == 0 {
                     place(position, digit)
-                    progress = true
+                    placed += 1
                 }
             }
         }
-        return progress
+        return placed
     }
 
     private mutating func applyLockedCandidates() -> Bool {
@@ -151,8 +280,9 @@ struct LogicSolver {
 
                 let boxes = Set(spots.map { SudokuGeometry.box($0) })
                 if boxes.count == 1, let bx = boxes.first {
+                    let isRow = u < 9
                     for i in units[18 + bx] {
-                        if line.contains(i) { continue }
+                        if isRow ? SudokuGeometry.row(i) == u : SudokuGeometry.col(i) == (u - 9) { continue }
                         if candidates[i] & bit != 0 {
                             candidates[i] &= ~bit
                             progress = true
@@ -417,6 +547,127 @@ struct LogicSolver {
         return progress
     }
 
+    private mutating func applyTwoStringKite() -> Bool {
+        var progress = false
+        let units = SudokuGeometry.units
+
+        for digit in 1...9 {
+            let bit = 1 << digit
+
+            var rowLinks = [(Int, Int)]()
+            for r in 0..<9 {
+                let spots = units[r].filter { values[$0] == 0 && (candidates[$0] & bit != 0) }
+                if spots.count == 2 {
+                    rowLinks.append((spots[0], spots[1]))
+                }
+            }
+            guard !rowLinks.isEmpty else { continue }
+
+            var colLinks = [(Int, Int)]()
+            for c in 0..<9 {
+                let spots = units[9 + c].filter { values[$0] == 0 && (candidates[$0] & bit != 0) }
+                if spots.count == 2 {
+                    colLinks.append((spots[0], spots[1]))
+                }
+            }
+            guard !colLinks.isEmpty else { continue }
+
+            for rLink in rowLinks {
+                let rEndpoints = [(rLink.0, rLink.1), (rLink.1, rLink.0)]
+                for cLink in colLinks {
+                    let cEndpoints = [(cLink.0, cLink.1), (cLink.1, cLink.0)]
+                    for (rowIn, rowOut) in rEndpoints {
+                        for (colIn, colOut) in cEndpoints {
+                            // Las 4 esquinas deben ser distintas y los extremos internos compartir bloque 3x3.
+                            guard rowIn != colIn,
+                                  rowIn != colOut,
+                                  rowOut != colIn,
+                                  rowOut != colOut,
+                                  SudokuGeometry.box(rowIn) == SudokuGeometry.box(colIn) else { continue }
+
+                            for target in SudokuGeometry.peers[rowOut] where values[target] == 0 {
+                                guard SudokuGeometry.peerSets[colOut].contains(target) else { continue }
+                                if (candidates[target] & bit) != 0 {
+                                    candidates[target] &= ~bit
+                                    progress = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applyWWing() -> Bool {
+        var progress = false
+
+        // Recolectar enlaces fuertes de cada dígito en todas las unidades (fila, columna, bloque).
+        var strongLinks = [[(Int, Int)]](repeating: [], count: 10)
+        for unit in SudokuGeometry.units {
+            for digit in 1...9 {
+                let bit = 1 << digit
+                var first = -1
+                var second = -1
+                var count = 0
+                for idx in unit where values[idx] == 0 && (candidates[idx] & bit != 0) {
+                    count += 1
+                    if count == 1 {
+                        first = idx
+                    } else if count == 2 {
+                        second = idx
+                    } else {
+                        break
+                    }
+                }
+                if count == 2 {
+                    strongLinks[digit].append((first, second))
+                }
+            }
+        }
+
+        // Agrupar casillas bivalor con exactamente la misma máscara de candidatos.
+        var bivalueByMask = [Int: [Int]]()
+        for i in 0..<81 where values[i] == 0 && candidates[i].nonzeroBitCount == 2 {
+            bivalueByMask[candidates[i], default: []].append(i)
+        }
+
+        for (mask, cells) in bivalueByMask where cells.count >= 2 {
+            let d1 = mask.trailingZeroBitCount
+            let d2 = (mask & ~(1 << d1)).trailingZeroBitCount
+            let pairs = [(linkDigit: d1, elimDigit: d2), (linkDigit: d2, elimDigit: d1)]
+
+            for a in 0..<(cells.count - 1) {
+                let c1 = cells[a]
+                for b in (a + 1)..<cells.count {
+                    let c2 = cells[b]
+                    for pair in pairs {
+                        let links = strongLinks[pair.linkDigit]
+                        guard !links.isEmpty else { continue }
+                        let elimBit = 1 << pair.elimDigit
+
+                        for (u1, u2) in links {
+                            guard c1 != u1 && c1 != u2 && c2 != u1 && c2 != u2 else { continue }
+                            let connected = (SudokuGeometry.peerSets[c1].contains(u1) && SudokuGeometry.peerSets[c2].contains(u2))
+                                || (SudokuGeometry.peerSets[c1].contains(u2) && SudokuGeometry.peerSets[c2].contains(u1))
+                            guard connected else { continue }
+
+                            for target in SudokuGeometry.peers[c1] where target != c2 && values[target] == 0 {
+                                guard SudokuGeometry.peerSets[c2].contains(target) else { continue }
+                                if (candidates[target] & elimBit) != 0 {
+                                    candidates[target] &= ~elimBit
+                                    progress = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
     private mutating func applyXYWing() -> Bool {
         var progress = false
         for p in 0..<81 where values[p] == 0 && candidates[p].nonzeroBitCount == 2 {
@@ -524,6 +775,43 @@ struct LogicSolver {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+        return progress
+    }
+
+    private mutating func applyXYZWing() -> Bool {
+        var progress = false
+        for p in 0..<81 where values[p] == 0 && candidates[p].nonzeroBitCount == 3 {
+            let pMask = candidates[p]
+            var wings = [Int]()
+            for peer in SudokuGeometry.peers[p] where values[peer] == 0 && candidates[peer].nonzeroBitCount == 2 {
+                let wMask = candidates[peer]
+                if (wMask & pMask) == wMask {
+                    wings.append(peer)
+                }
+            }
+            guard wings.count >= 2 else { continue }
+
+            for a in 0..<(wings.count - 1) {
+                let w1 = wings[a]
+                let m1 = candidates[w1]
+                for b in (a + 1)..<wings.count {
+                    let w2 = wings[b]
+                    let m2 = candidates[w2]
+                    guard (m1 | m2) == pMask else { continue }
+                    let zBit = m1 & m2
+                    guard zBit.nonzeroBitCount == 1 else { continue }
+
+                    for target in SudokuGeometry.peers[p] where target != w1 && target != w2 && values[target] == 0 {
+                        guard SudokuGeometry.peerSets[w1].contains(target),
+                              SudokuGeometry.peerSets[w2].contains(target) else { continue }
+                        if (candidates[target] & zBit) != 0 {
+                            candidates[target] &= ~zBit
+                            progress = true
                         }
                     }
                 }

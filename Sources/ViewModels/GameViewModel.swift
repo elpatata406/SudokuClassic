@@ -86,8 +86,16 @@ final class GameViewModel: ObservableObject {
         max(0, difficulty.timeLimit - elapsed)
     }
 
+    var maxMistakes: Int {
+        difficulty.maxMistakes
+    }
+
+    var isMistakeLimitActive: Bool {
+        limitMistakes || difficulty.enforcesMistakeLimit
+    }
+
     var mistakesText: String {
-        limitMistakes ? "\(mistakes)/\(Self.maxMistakes)" : "\(mistakes)"
+        isMistakeLimitActive ? "\(mistakes)/\(maxMistakes)" : "\(mistakes)"
     }
 
     var canEraseSelection: Bool {
@@ -395,7 +403,7 @@ final class GameViewModel: ObservableObject {
         if digit != solution[index] {
             mistakes += 1
             Haptics.notify(.error)
-            if limitMistakes && mistakes >= Self.maxMistakes {
+            if isMistakeLimitActive && mistakes >= maxMistakes {
                 finishLost(.mistakes)
             } else {
                 persistCurrentGame(autoResumeOnLaunch: true)
