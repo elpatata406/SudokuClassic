@@ -23,6 +23,8 @@ private struct MultiHomeView: View {
     @EnvironmentObject private var game: MultiGameViewModel
     @AppStorage("setting.multiVariant") private var variantRaw = MultiVariant.superSamurai13.rawValue
     @AppStorage("setting.multiDifficulty") private var difficultyRaw = MultiDifficulty.medium.rawValue
+    @AppStorage("setting.multiLimitMistakes") private var limitMistakes = true
+    @AppStorage("setting.multiShowTimer") private var showTimer = true
 
     private var selectedVariant: MultiVariant {
         MultiVariant(rawValue: variantRaw) ?? .superSamurai13
@@ -43,6 +45,7 @@ private struct MultiHomeView: View {
 
                 variantSection
                 difficultySection
+                optionsSection
                 playButton
             }
             .padding(.horizontal, 20)
@@ -191,7 +194,7 @@ private struct MultiHomeView: View {
                         VStack(spacing: 3) {
                             Text(item.title)
                                 .font(.system(size: 15, weight: .bold, design: .rounded))
-                            Text("\(item.maxMistakes) fallos")
+                            Text(limitMistakes ? "\(item.maxMistakes) fallos" : "∞ vidas")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .opacity(0.8)
                         }
@@ -213,10 +216,64 @@ private struct MultiHomeView: View {
         }
     }
 
+    private var optionsSection: some View {
+        let unlimitedBinding = Binding<Bool>(
+            get: { !limitMistakes },
+            set: { limitMistakes = !$0 }
+        )
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("OPCIONES")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundColor(.secondary)
+                .tracking(0.8)
+
+            VStack(spacing: 0) {
+                Toggle(isOn: unlimitedBinding) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Vidas ilimitadas")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        Text(limitMistakes
+                             ? "Límite actual: \(selectedDifficulty.maxMistakes) fallos"
+                             : "Juega sin límite de errores")
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Divider().padding(.vertical, 10)
+
+                Toggle(isOn: $showTimer) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mostrar cronómetro")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        Text("Ocúltalo para jugar sin presión de tiempo")
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .tint(Theme.accent)
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Theme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Theme.cardBorder, lineWidth: 1)
+                    )
+            )
+        }
+    }
+
     private var playButton: some View {
         Button {
             Haptics.impact(.medium)
-            game.startGame(variant: selectedVariant, difficulty: selectedDifficulty)
+            game.startGame(
+                variant: selectedVariant,
+                difficulty: selectedDifficulty,
+                limitMistakes: limitMistakes,
+                showTimer: showTimer
+            )
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "play.fill")
@@ -365,9 +422,9 @@ private struct MultiGameView: View {
     private var infoBar: some View {
         HStack {
             HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: game.limitMistakes ? "exclamationmark.triangle.fill" : "infinity")
                     .font(.system(size: 11))
-                Text("Fallos \(game.mistakes)/\(game.maxMistakes)")
+                Text(game.limitMistakes ? "Fallos \(game.mistakesText)" : "Fallos \(game.mistakesText) · ∞")
                     .monospacedDigit()
             }
             .foregroundColor(game.mistakes > 0 ? Theme.danger : .secondary)
@@ -377,23 +434,18 @@ private struct MultiGameView: View {
 
             Spacer()
 
-            Text("Intersecciones 3×3 sombreadas")
-                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+            if game.showTimer {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 11))
+                    Text(game.elapsed.clock)
+                        .monospacedDigit()
+                }
                 .foregroundColor(.secondary)
-                .lineLimit(1)
-
-            Spacer()
-
-            HStack(spacing: 5) {
-                Image(systemName: "clock")
-                    .font(.system(size: 11))
-                Text(game.elapsed.clock)
-                    .monospacedDigit()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Theme.card).overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1)))
             }
-            .foregroundColor(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(Theme.card).overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1)))
         }
         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
     }
@@ -803,26 +855,42 @@ private struct MultiNumberPadView: View {
     var body: some View {
         HStack(spacing: 5) {
             ForEach(1...9, id: \.self) { digit in
+                let remaining = game.remainingCount(of: digit)
                 let isSelected = game.activeDigit == digit
+                let isComplete = game.state == .playing && remaining == 0
+
                 Button {
                     game.inputDigit(digit)
                 } label: {
-                    Text("\(digit)")
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
-                        .foregroundColor(isSelected ? .white : .primary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(isSelected ? Theme.accent : Theme.card)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(isSelected ? Theme.accent : Theme.cardBorder, lineWidth: 1)
-                                )
-                        )
+                    VStack(spacing: 2) {
+                        Text("\(digit)")
+                            .font(.system(size: 23, weight: .bold, design: .rounded))
+                        Text(remaining > 0 ? "\(remaining)" : " ")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .opacity(0.75)
+                    }
+                    .foregroundColor(isSelected ? .white : Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 60)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(isSelected ? Theme.accent : Theme.card)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(
+                                game.notesMode ? Theme.accent.opacity(0.6) : (isSelected ? Color.clear : Theme.cardBorder),
+                                style: game.notesMode
+                                    ? StrokeStyle(lineWidth: 1.4, dash: [3.5, 3])
+                                    : StrokeStyle(lineWidth: 1)
+                            )
+                    )
+                    .opacity(isComplete ? 0.34 : 1.0)
                 }
                 .buttonStyle(PressableButtonStyle())
                 .disabled(game.state != .playing)
+                .accessibilityLabel("Número \(digit), quedan \(remaining)")
             }
         }
     }

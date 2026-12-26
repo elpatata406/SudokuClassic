@@ -17,7 +17,47 @@ struct SavedGiantGame: Codable, Equatable {
     let mistakes: Int
     let elapsed: Int
     let notesMode: Bool
+    let limitMistakes: Bool
+    let showTimer: Bool
     let updatedAt: Date
+
+    init(
+        difficulty: GiantDifficulty,
+        cells: [GiantCell],
+        initialCells: [GiantCell],
+        solution: [Int],
+        mistakes: Int,
+        elapsed: Int,
+        notesMode: Bool,
+        limitMistakes: Bool,
+        showTimer: Bool,
+        updatedAt: Date
+    ) {
+        self.difficulty = difficulty
+        self.cells = cells
+        self.initialCells = initialCells
+        self.solution = solution
+        self.mistakes = mistakes
+        self.elapsed = elapsed
+        self.notesMode = notesMode
+        self.limitMistakes = limitMistakes
+        self.showTimer = showTimer
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        difficulty = try container.decode(GiantDifficulty.self, forKey: .difficulty)
+        cells = try container.decode([GiantCell].self, forKey: .cells)
+        initialCells = try container.decode([GiantCell].self, forKey: .initialCells)
+        solution = try container.decode([Int].self, forKey: .solution)
+        mistakes = try container.decode(Int.self, forKey: .mistakes)
+        elapsed = try container.decode(Int.self, forKey: .elapsed)
+        notesMode = try container.decode(Bool.self, forKey: .notesMode)
+        limitMistakes = try container.decodeIfPresent(Bool.self, forKey: .limitMistakes) ?? true
+        showTimer = try container.decodeIfPresent(Bool.self, forKey: .showTimer) ?? true
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+    }
 
     var isValid: Bool {
         cells.count == GiantGeometry.cellCount
@@ -34,6 +74,8 @@ final class GiantGameViewModel: ObservableObject {
     private static let storageKey = "sudoku.giant.savedGame.v1"
 
     @Published private(set) var difficulty: GiantDifficulty = .easy
+    @Published private(set) var limitMistakes = true
+    @Published private(set) var showTimer = true
     @Published private(set) var isInGame = false
     @Published private(set) var state: GiantGameState = .idle
     @Published private(set) var cells: [GiantCell] = []
@@ -56,6 +98,10 @@ final class GiantGameViewModel: ObservableObject {
 
     var maxMistakes: Int {
         difficulty.maxMistakes
+    }
+
+    var mistakesText: String {
+        limitMistakes ? "\(mistakes)/\(maxMistakes)" : "\(mistakes)"
     }
 
     var canUndo: Bool {
@@ -87,8 +133,10 @@ final class GiantGameViewModel: ObservableObject {
         }
     }
 
-    func startGame(difficulty: GiantDifficulty) {
+    func startGame(difficulty: GiantDifficulty, limitMistakes: Bool = true, showTimer: Bool = true) {
         self.difficulty = difficulty
+        self.limitMistakes = limitMistakes
+        self.showTimer = showTimer
         isInGame = true
         beginLoad()
     }
@@ -100,6 +148,8 @@ final class GiantGameViewModel: ObservableObject {
         loadTask = nil
 
         difficulty = saved.difficulty
+        limitMistakes = saved.limitMistakes
+        showTimer = saved.showTimer
         cells = saved.cells
         initialCells = saved.initialCells
         solution = saved.solution
@@ -294,7 +344,7 @@ final class GiantGameViewModel: ObservableObject {
         if digit != solution[index] {
             mistakes += 1
             Haptics.notify(.error)
-            if mistakes >= maxMistakes {
+            if limitMistakes && mistakes >= maxMistakes {
                 finish(won: false)
             } else {
                 persist()
@@ -370,6 +420,8 @@ final class GiantGameViewModel: ObservableObject {
             mistakes: mistakes,
             elapsed: elapsed,
             notesMode: notesMode,
+            limitMistakes: limitMistakes,
+            showTimer: showTimer,
             updatedAt: Date()
         )
         savedPreview = saved

@@ -22,6 +22,8 @@ struct GiantSudokuTabView: View {
 private struct GiantHomeView: View {
     @EnvironmentObject private var game: GiantGameViewModel
     @AppStorage("setting.giantDifficulty") private var difficultyRaw = GiantDifficulty.easy.rawValue
+    @AppStorage("setting.giantLimitMistakes") private var limitMistakes = true
+    @AppStorage("setting.giantShowTimer") private var showTimer = true
 
     private var selectedDifficulty: GiantDifficulty {
         GiantDifficulty(rawValue: difficultyRaw) ?? .easy
@@ -38,6 +40,7 @@ private struct GiantHomeView: View {
 
                 previewBanner
                 difficultySection
+                optionsSection
                 playButton
             }
             .padding(.horizontal, 20)
@@ -165,7 +168,9 @@ private struct GiantHomeView: View {
                                     Text(item.title)
                                         .font(.system(size: 16, weight: .bold, design: .rounded))
                                         .foregroundColor(.primary)
-                                    Text("~\(item.targetClues) pistas · \(item.maxMistakes) fallos")
+                                    Text(limitMistakes
+                                         ? "~\(item.targetClues) pistas · \(item.maxMistakes) fallos"
+                                         : "~\(item.targetClues) pistas · ∞ vidas")
                                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                                         .foregroundColor(.secondary)
                                 }
@@ -196,10 +201,63 @@ private struct GiantHomeView: View {
         }
     }
 
+    private var optionsSection: some View {
+        let unlimitedBinding = Binding<Bool>(
+            get: { !limitMistakes },
+            set: { limitMistakes = !$0 }
+        )
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("OPCIONES")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundColor(.secondary)
+                .tracking(0.8)
+
+            VStack(spacing: 0) {
+                Toggle(isOn: unlimitedBinding) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Vidas ilimitadas")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        Text(limitMistakes
+                             ? "Límite actual: \(selectedDifficulty.maxMistakes) fallos"
+                             : "Juega sin límite de errores")
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Divider().padding(.vertical, 10)
+
+                Toggle(isOn: $showTimer) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mostrar cronómetro")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        Text("Ocúltalo para jugar sin presión de tiempo")
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .tint(Theme.accent)
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Theme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Theme.cardBorder, lineWidth: 1)
+                    )
+            )
+        }
+    }
+
     private var playButton: some View {
         Button {
             Haptics.impact(.medium)
-            game.startGame(difficulty: selectedDifficulty)
+            game.startGame(
+                difficulty: selectedDifficulty,
+                limitMistakes: limitMistakes,
+                showTimer: showTimer
+            )
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "play.fill")
@@ -339,9 +397,9 @@ private struct GiantGameView: View {
     private var infoBar: some View {
         HStack {
             HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: game.limitMistakes ? "exclamationmark.triangle.fill" : "infinity")
                     .font(.system(size: 11))
-                Text("Fallos \(game.mistakes)/\(game.maxMistakes)")
+                Text(game.limitMistakes ? "Fallos \(game.mistakesText)" : "Fallos \(game.mistakesText) · ∞")
                     .monospacedDigit()
             }
             .foregroundColor(game.mistakes > 0 ? Theme.danger : .secondary)
@@ -351,24 +409,18 @@ private struct GiantGameView: View {
 
             Spacer()
 
-            Text("Pellizca para zoom · Arrastra para mover")
-                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+            if game.showTimer {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 11))
+                    Text(game.elapsed.clock)
+                        .monospacedDigit()
+                }
                 .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            Spacer()
-
-            HStack(spacing: 5) {
-                Image(systemName: "clock")
-                    .font(.system(size: 11))
-                Text(game.elapsed.clock)
-                    .monospacedDigit()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Theme.card).overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1)))
             }
-            .foregroundColor(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Theme.card).overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1)))
         }
         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
     }
@@ -780,19 +832,30 @@ private struct GiantNumberPadView: View {
                                     .fill(isSelected ? Theme.accent : (isComplete ? Theme.card.opacity(0.4) : Theme.card))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .stroke(isSelected ? Theme.accent : Theme.cardBorder, lineWidth: 1)
+                                            .stroke(
+                                                game.notesMode ? Theme.accent.opacity(0.55) : (isSelected ? Theme.accent : Theme.cardBorder),
+                                                style: game.notesMode
+                                                    ? StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])
+                                                    : StrokeStyle(lineWidth: 1)
+                                            )
                                     )
                                 VStack(spacing: 0) {
                                     Text("\(digit)")
                                         .font(.system(size: 15, weight: .bold, design: .rounded))
                                         .foregroundColor(isSelected ? .white : (isComplete ? .secondary.opacity(0.45) : .primary))
+                                    Text(remaining > 0 ? "\(remaining)" : " ")
+                                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundColor(isSelected ? .white.opacity(0.85) : .secondary)
                                 }
                             }
                             .frame(maxWidth: .infinity)
-                            .frame(height: 36)
+                            .frame(height: 42)
+                            .opacity(isComplete ? 0.38 : 1.0)
                         }
                         .buttonStyle(PressableButtonStyle())
                         .disabled(game.state != .playing)
+                        .accessibilityLabel("Número \(digit), quedan \(remaining)")
                     }
                 }
             }
